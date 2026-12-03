@@ -1,4 +1,4 @@
-import { generateText } from 'ai';
+import { generateObject, generateText } from 'ai';
 import type { NextRequest } from 'next/server';
 
 import { getSupabaseAdminClient } from '@/lib/server/supabase';
@@ -11,6 +11,7 @@ import { createProvider, getProviderCallOptions, hasServerKey } from '@/lib/prov
 import { isUnlimitedMode } from '@/lib/localMode';
 import { getSystemPrompt } from '@/lib/prompts';
 import { parseOptimizeBody } from '@/lib/apiSchemas';
+import { getOptimizationObjectSchema, toContractText } from '@/lib/optimizationObject';
 import { getRequestId, logApi, logWarn } from '@/lib/logger';
 import { recordProviderFailure } from '@/lib/server/providerHealth';
 import type { OptimizationLogInsert } from '@/types/database';
@@ -146,16 +147,44 @@ async function handlePost(req: NextRequest) {
 
     try {
       const llmStart = Date.now();
-      const result = await generateText({
-        model,
-        system,
-        prompt: promptRaw,
-        maxRetries: 1,
-        // EGM F3-04: bound provider latency per request instead of
-        // relying only on the platform maxDuration cutoff.
-        abortSignal: AbortSignal.timeout(45_000),
-        ...getProviderCallOptions(provider),
-      });
+      // F1 (design C1): prefer schema-guaranteed structured output — the
+      // object is rendered back into the canonical contract text, so every
+      // downstream consumer (splitOptimizedOutput, parsePromptScore, the
+      // response shape) stays untouched. ANY failure of the object path
+      // (provider/model without structured-output support, schema refusal,
+      // SDK error) falls back to the plain-text contract path unchanged.
+      let result: { text: string; usage?: unknown };
+      let generationPath: 'object' | 'text-fallback' = 'object';
+      try {
+        const objectResult = await generateObject({
+          model,
+          schema: getOptimizationObjectSchema(),
+          system,
+          prompt: promptRaw,
+          maxRetries: 1,
+          // EGM F3-04: bound provider latency per request instead of
+          // relying only on the platform maxDuration cutoff.
+          abortSignal: AbortSignal.timeout(45_000),
+          ...getProviderCallOptions(provider),
+        });
+        result = {
+          text: toContractText(objectResult.object),
+          usage: objectResult.usage,
+        };
+      } catch {
+        generationPath = 'text-fallback';
+        const textResult = await generateText({
+          model,
+          system,
+          prompt: promptRaw,
+          maxRetries: 1,
+          // EGM F3-04: bound provider latency per request instead of
+          // relying only on the platform maxDuration cutoff.
+          abortSignal: AbortSignal.timeout(45_000),
+          ...getProviderCallOptions(provider),
+        });
+        result = { text: textResult.text ?? '', usage: textResult.usage };
+      }
 
       const rawText = result.text ?? '';
       const { optimizedText: rawOptimized, explanation, changes } =
@@ -199,6 +228,7 @@ async function handlePost(req: NextRequest) {
         requestId: getRequestId(req),
         extra: {
           llm: true,
+          generationPath,
           provider,
           model: modelId,
           promptLength: promptRaw.length,
