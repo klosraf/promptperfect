@@ -7,7 +7,8 @@ export type OptimizationMode =
   | 'beginner' 
   | 'product' 
   | 'marketing'
-  | 'production';
+  | 'production'
+  | 'repair';
 
 export type Mode = OptimizationMode;
 

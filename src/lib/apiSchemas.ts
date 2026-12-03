@@ -25,6 +25,7 @@ const APP_MODES: readonly string[] = [
   'product',
   'marketing',
   'production',
+  'repair',
 ];
 
 const PROVIDERS: readonly string[] = ['gemini', 'openai', 'anthropic'];

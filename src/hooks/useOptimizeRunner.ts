@@ -27,7 +27,10 @@ import { readStatsBarCache } from '@/lib/client/statsBarCache';
 import {
   CHANGES_DELIMITER,
   EXPLANATION_DELIMITER,
+  splitOptimizedOutput,
 } from '@/lib/delimiter';
+import { parseStructuredChanges } from '@/lib/structuredChanges';
+import { buildRepairRequest, detectFailures } from '@/lib/repair';
 import {
   FEEDBACK_MODES,
   modeFromHistoryRow,
@@ -74,6 +77,9 @@ export interface OptimizeRunner {
   resetComposerToNewPrompt: () => void;
   handleProjectDigest: (digest: string) => void;
   handleRemediate: (directiveBlock: string) => void;
+  handleRepair: () => Promise<void>;
+  isRepairing: boolean;
+  repairError: string | null;
   handleTranslateOutput: (translatedFullText: string) => void;
   handleHistorySelect: (item: OptimizationHistoryItem) => void;
   handleHistoryDeleted: (deletedId: string) => void;
@@ -157,6 +163,8 @@ export function useOptimizeRunner({
   const [syncCompletion, setSyncCompletion] = useState('');
   const [syncLoading, setSyncLoading] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [isRepairing, setIsRepairing] = useState(false);
+  const [repairError, setRepairError] = useState<string | null>(null);
 
   const optimizeContextRef = useRef({ mode: 'better' as OptimizationMode });
   const optimizeSessionIdRef = useRef<string | null>(null);
@@ -310,15 +318,18 @@ export function useOptimizeRunner({
     ? (streamError ?? null)
     : syncError ? new Error(syncError) : null;
 
-  const handleOptimize = useCallback(async () => {
-    if (!inputText.trim()) return;
-    setUsageGateError(null);
-
-    // Unlimited local-dev mode: no quota gate, no server tracking, no counting.
-    if (!user && !isUnlimitedMode()) {
+  /**
+   * Guest quota gate shared by Optimize and Repair: both spend a model
+   * call, so both reserve against the same counter. Returns false when the
+   * run must not proceed (limit reached — the modal is already shown).
+   * Signed-in users and unlimited local-dev mode pass unconditionally.
+   */
+  const passGuestGate = useCallback(
+    async (mode: OptimizationMode): Promise<boolean> => {
+      if (user || isUnlimitedMode()) return true;
       if (isGuestLimitReached()) {
         setShowLimitModal(true);
-        return;
+        return false;
       }
 
       const guestId = getGuestId();
@@ -327,7 +338,7 @@ export function useOptimizeRunner({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           guestId,
-          mode: selectedMode,
+          mode,
           provider,
         }),
       });
@@ -345,7 +356,7 @@ export function useOptimizeRunner({
         }
         setGuestUsageVersion((v) => v + 1);
         setShowLimitModal(true);
-        return;
+        return false;
       }
 
       // For any server-side failure (503 = DB not configured, 500 = upsert error, etc.)
@@ -361,7 +372,17 @@ export function useOptimizeRunner({
         setGuestCount(data.count);
       }
       setGuestUsageVersion((v) => v + 1);
-    }
+      return true;
+    },
+    [user, provider],
+  );
+
+  const handleOptimize = useCallback(async () => {
+    if (!inputText.trim()) return;
+    setUsageGateError(null);
+
+    // Unlimited local-dev mode: no quota gate, no server tracking, no counting.
+    if (!(await passGuestGate(selectedMode))) return;
 
     const sid = generateSessionId();
     optimizeSessionIdRef.current = sid;
@@ -448,7 +469,122 @@ export function useOptimizeRunner({
         })
         .finally(() => setSyncLoading(false));
     }
-  }, [user, inputText, selectedMode, provider, apiKey, hasApiKey, isGemini, complete]);
+  }, [user, inputText, selectedMode, provider, apiKey, hasApiKey, isGemini, complete, passGuestGate]);
+
+  /**
+   * Reflective repair (F4): ONE call through the same optimize-sync path —
+   * same provider, same BYOK header/body handling, same response assembly
+   * as the sync branch of handleOptimize — whose system prompt (selected
+   * server-side by mode "repair") instructs a targeted fix of the failures
+   * the deterministic checks flagged in the current result. The response
+   * replaces the current result through the normal result state, so diff,
+   * per-change revert and cost all operate on the repair. No auto-loop:
+   * failures are re-derived from the new result and the user decides.
+   */
+  const handleRepair = useCallback(async () => {
+    const fullCompletion = isGemini ? streamCompletion : syncCompletion;
+    const optimized = optimizedTextFromFullCompletion(fullCompletion);
+    if (!optimized.trim() || isLoading || isRepairing) return;
+    const failures = detectFailures({
+      original: inputText,
+      optimized,
+      changes: parseStructuredChanges(splitOptimizedOutput(fullCompletion).changes),
+    });
+    if (failures.length === 0) return;
+
+    setRepairError(null);
+    // A repair spends a model call exactly like an optimize — same gate.
+    if (!(await passGuestGate(runMeta?.mode ?? selectedMode))) return;
+
+    const { prompt: repairPrompt } = buildRepairRequest({
+      original: inputText,
+      optimized,
+      failures,
+    });
+
+    const sid = generateSessionId();
+    optimizeSessionIdRef.current = sid;
+    const trimmed = inputText.trim();
+    setIsRepairing(true);
+    setSessionId(sid);
+    setSelectedHistoryItem(null);
+    setHistoryId(null);
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (hasApiKey) {
+      headers.Authorization = `Bearer ${apiKey.trim()}`;
+    }
+    try {
+      const res = await fetch('/api/optimize-sync', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          text: repairPrompt,
+          prompt: repairPrompt,
+          mode: 'repair',
+          provider,
+          session_id: sid,
+          ...(hasApiKey ? { apiKey: apiKey.trim() } : {}),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        optimizedText?: string;
+        explanation?: string;
+        changes?: string;
+        error?: string;
+      };
+      if (data.error) throw new Error(data.error);
+      const full =
+        (data.optimizedText ?? '') +
+        (data.explanation ? `\n${EXPLANATION_DELIMITER}\n${data.explanation}` : '') +
+        (data.changes ? `\n${CHANGES_DELIMITER}\n${data.changes}` : '');
+      if (isGemini) {
+        setStreamCompletion(full);
+      } else {
+        setSyncCompletion(full);
+      }
+      setExplanation(data.explanation || '');
+      const histId = await saveToHistory({
+        prompt_original: trimmed,
+        prompt_optimized: (data.optimizedText ?? '').trim(),
+        mode: runMeta?.mode ?? selectedMode,
+        explanation: (data.explanation ?? '').trim(),
+        sessionId: user ? getOrCreateSessionId() : getGuestId(),
+        userId: user?.id,
+        provider,
+        optimizeSessionId: sid,
+      });
+      setHistoryId(histId);
+      setStatsRefresh((n) => n + 1);
+      setHistoryRefresh((n) => n + 1);
+    } catch (err) {
+      // Refund the optimistic guest reservation: failed runs must not burn quota.
+      if (!user) {
+        decrementGuestCount();
+        setGuestUsageVersion((v) => v + 1);
+      }
+      setRepairError(err instanceof Error ? err.message : 'Request failed');
+    } finally {
+      setIsRepairing(false);
+    }
+  }, [
+    user,
+    inputText,
+    selectedMode,
+    provider,
+    apiKey,
+    hasApiKey,
+    isGemini,
+    isLoading,
+    isRepairing,
+    streamCompletion,
+    syncCompletion,
+    runMeta,
+    passGuestGate,
+    setStreamCompletion,
+  ]);
 
   // Keep ref in sync after every render so the auto-trigger always calls the
   // latest version (assigned in an effect — never during render).
@@ -485,6 +621,7 @@ export function useOptimizeRunner({
     setSyncError(null);
     setSyncLoading(false);
     setUsageGateError(null);
+    setRepairError(null);
     if (isGemini) {
       setStreamCompletion('');
     } else {
@@ -606,6 +743,9 @@ export function useOptimizeRunner({
     guestUsageVersion,
     thumbOptimistic,
     handleOptimize,
+    handleRepair,
+    isRepairing,
+    repairError,
     resetComposerToNewPrompt,
     handleProjectDigest,
     handleRemediate,

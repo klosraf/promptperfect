@@ -2,6 +2,8 @@
 
 import { PromptAnalysisPanel } from '@/components/workspace/PromptAnalysisPanel';
 import { splitOptimizedOutput } from '@/lib/delimiter';
+import { parseStructuredChanges } from '@/lib/structuredChanges';
+import { detectFailures } from '@/lib/repair';
 import { useEffect, useState } from 'react';
 import { PromptInput } from '@/components/PromptInput';
 import { StreamingPromptOutput } from '@/components/StreamingPromptOutput';
@@ -11,6 +13,7 @@ import { optimizedTextFromFullCompletion } from '@/lib/client/optimizationHistor
 import { RunActions } from '@/components/workspace/RunActions';
 import { WorkspaceHeader } from '@/components/workspace/WorkspaceHeader';
 import { OptimizeControls } from '@/components/workspace/OptimizeControls';
+import { RepairActions } from '@/components/workspace/RepairActions';
 import { TranslateButton } from '@/components/TranslateButton';
 import { StatsBar } from '@/components/StatsBar';
 import { AppSettingsPanel } from '@/components/AppSettingsPanel';
@@ -77,6 +80,9 @@ export default function AppPage() {
     guestUsageVersion,
     thumbOptimistic,
     handleOptimize,
+    handleRepair,
+    isRepairing,
+    repairError,
     resetComposerToNewPrompt,
     handleProjectDigest,
     handleRemediate,
@@ -87,6 +93,18 @@ export default function AppPage() {
     handleFeedbackSubmitted,
     refreshStats,
   } = runner;
+
+  // Reflective repair (F4): failures are re-derived from whatever result is
+  // on screen, so the repair panel appears only while the current result
+  // actually fails a check — and reflects the new result after a repair.
+  const repairFailures =
+    completion && !isLoading
+      ? detectFailures({
+          original: inputText,
+          optimized: optimizedTextFromFullCompletion(completion),
+          changes: parseStructuredChanges(splitOptimizedOutput(completion).changes),
+        })
+      : [];
 
   return (
     <div
@@ -216,6 +234,13 @@ export default function AppPage() {
             changes={
               completion ? splitOptimizedOutput(completion).changes : ''
             }
+          />
+          <RepairActions
+            failures={repairFailures}
+            isRepairing={isRepairing}
+            disabled={isLoading}
+            error={repairError}
+            onRepair={() => void handleRepair()}
           />
         </div>
         </ClientErrorBoundary>

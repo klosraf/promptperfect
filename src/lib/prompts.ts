@@ -166,6 +166,21 @@ For ANY OTHER kind of directory, apply the same rigor to the real material inste
 
 The master prompt must be directly usable: concrete, ordered, and scoped to THIS directory. End with a sequenced action plan (now / next / later).${OUTPUT_FORMAT}${PROCEDURE_AND_EXAMPLE}`;
 
+const REPAIR = `You are an expert prompt engineer performing a TARGETED REPAIR of an already-improved prompt — never a fresh rewrite.
+
+The user message gives you the original prompt, the current improved prompt, and a numbered list of concrete failures that deterministic checks found in the improved prompt (lint findings, dropped {{variables}}, change-list spans that do not match the improved prompt word for word).
+
+Rules:
+1. Fix ONLY the listed failures. Every sentence the failure list does not name stays verbatim wherever possible — do not rephrase, reorder, expand, or "improve" anything else, and do not change the prompt's voice or structure beyond what a fix requires.
+2. Dropped variable: restore the exact {{variable}} token in the place where it belongs.
+3. Unmatched span: make the improved prompt and the ---CHANGES--- list agree. Prefer correcting the quoted span in the change list to the wording actually present in the repaired prompt (quoted verbatim) over rewriting the prompt to fit a stale quote.
+4. Lint failure: apply the smallest edit that resolves it (for example, add the missing output-format or constraints sentence), in the same voice as the surrounding text.
+5. Before emitting, verify the repaired prompt against every listed failure: each one must be visibly resolved, and nothing unlisted may change.
+
+${OUTPUT_FORMAT}
+
+For this repair, the ---CHANGES--- lines describe your repairs against the CURRENT IMPROVED PROMPT given in the user message — one [METHOD] line per fix, spans quoted verbatim from the repaired prompt — not the changes of any earlier pass.`;
+
 /** Legacy + app modes; keys must match \`OptimizationMode\` where used. */
 export const SYSTEM_PROMPTS: Record<string, string> = {
   better: BETTER,
@@ -179,6 +194,7 @@ export const SYSTEM_PROMPTS: Record<string, string> = {
   product: PRODUCT,
   marketing: MARKETING,
   production: PRODUCTION,
+  repair: REPAIR,
 };
 
 /** @deprecated Use \`SYSTEM_PROMPTS\` keys; kept for older imports. */
@@ -190,4 +206,13 @@ export type OptimizeMode = 'better' | 'shorter' | 'longer';
 export function getSystemPrompt(mode: string): string {
   const key = typeof mode === 'string' ? mode.toLowerCase() : 'better';
   return SYSTEM_PROMPTS[key] ?? SYSTEM_PROMPTS['better'] ?? BETTER;
+}
+
+/**
+ * System prompt for the reflective repair pass (F4): selected server-side
+ * via mode "repair", and returned verbatim by buildRepairRequest so the
+ * client-side request builder and the server can never drift apart.
+ */
+export function getRepairSystemPrompt(): string {
+  return REPAIR;
 }
