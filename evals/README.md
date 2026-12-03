@@ -47,3 +47,45 @@ the only blocking gate, and nothing in the judge track is wired into
 statistics are self-tested without a network:
 
     node evals/calibrate.test.mjs
+
+## CI gate for prompt-contract changes
+
+`.github/workflows/evals.yml` borrows the gating shape of hosted eval
+tools — run on every relevant change, post a per-case delta, block on
+regression — but runs this repo's own deterministic harness. It
+triggers on pull requests and on pushes to `main` that touch the
+meta-prompts or the contract (`src/lib/prompts.ts`,
+`src/lib/structuredChanges.ts`, `src/lib/delimiter.ts`,
+`src/lib/optimizationObject.ts`, `evals/**`, or the workflow itself).
+
+To enable it, set repository secrets:
+
+- `PP_EVAL_BASE_URL` — an OpenAI-compatible endpoint the runner can
+  reach (without it the gate stays unconfigured, see below),
+- `PP_EVAL_MODEL` — model id (optional; defaults to the harness's own
+  default),
+- `PP_EVAL_API_KEY` — bearer key for the endpoint (optional).
+
+Semantics:
+
+- The baseline is the newest committed `evals/results/*.raw.jsonl`;
+  it advances only when a run's raw evidence is committed, which has
+  always been the practice for this harness.
+- A case that fully passed in the baseline and fails — or is
+  missing — in the current run is a regression and fails the job
+  (`evals/compare.mjs` exits 1). New and improved cases never fail
+  it. The full delta table lands in the step summary, in a PR
+  comment that is updated in place, and in a build artifact.
+- Unconfigured never blocks: with no `PP_EVAL_BASE_URL` secret the
+  job writes "Eval gate: NOT CONFIGURED" to the step summary and
+  exits 0. A broken gate (harness crash, unparseable evidence) is
+  red but worded as a tooling error (`compare.mjs` exits 2), never
+  as a regression.
+- Judge scores never gate. The judge track above is
+  calibration-gated and report-only; see
+  [`JUDGE-CALIBRATION.md`](JUDGE-CALIBRATION.md).
+
+Local use and self-test (no network):
+
+    node evals/compare.mjs --baseline <old.raw.jsonl> --current <new.raw.jsonl>
+    node evals/compare.test.mjs

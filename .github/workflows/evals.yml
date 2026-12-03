@@ -1,0 +1,134 @@
+name: Evals gate
+
+# Regression gate for meta-prompt / contract changes (design F3).
+# Borrows the gating shape of hosted eval tools — run on every relevant
+# change, post a per-case delta, block on regression — but runs this
+# repo's own deterministic harness (evals/run.mjs + evals/compare.mjs).
+# Semantics:
+#   - regression (baseline full-pass case fails or goes missing)
+#     -> red, compare.mjs exit 1;
+#   - broken gate (harness crash, unparseable evidence)
+#     -> red, worded as a tooling error, never as a regression;
+#   - unconfigured (no PP_EVAL_BASE_URL secret)
+#     -> green with a NOT CONFIGURED note; missing CI infrastructure
+#        must never block a merge.
+# Judge scores never gate; see evals/JUDGE-CALIBRATION.md.
+
+on:
+  pull_request:
+    branches: [main, feat/db-production-hardening]
+    paths:
+      - 'src/lib/prompts.ts'
+      - 'src/lib/structuredChanges.ts'
+      - 'src/lib/delimiter.ts'
+      - 'src/lib/optimizationObject.ts'
+      - 'evals/**'
+      - '.github/workflows/evals.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/lib/prompts.ts'
+      - 'src/lib/structuredChanges.ts'
+      - 'src/lib/delimiter.ts'
+      - 'src/lib/optimizationObject.ts'
+      - 'evals/**'
+      - '.github/workflows/evals.yml'
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: evals-gate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      PP_EVAL_BASE_URL: ${{ secrets.PP_EVAL_BASE_URL }}
+      PP_EVAL_MODEL: ${{ secrets.PP_EVAL_MODEL }}
+      PP_EVAL_API_KEY: ${{ secrets.PP_EVAL_API_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: 'npm'
+      - run: npm ci
+
+      - name: Run golden-set harness
+        id: gate
+        run: |
+          if [ -z "${PP_EVAL_BASE_URL:-}" ]; then
+            echo "Eval gate: NOT CONFIGURED (set PP_EVAL_BASE_URL / PP_EVAL_MODEL / PP_EVAL_API_KEY secrets to enable)" >> "$GITHUB_STEP_SUMMARY"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+          # Baseline = newest committed raw evidence, picked BEFORE this
+          # run writes its own file into evals/results/. Names begin with
+          # the run date + time, so a lexical sort is chronological.
+          BASELINE="$(ls evals/results/*.raw.jsonl 2>/dev/null | sort | tail -n 1 || true)"
+          echo "baseline=${BASELINE}" >> "$GITHUB_OUTPUT"
+          EVAL_BASE_URL="${PP_EVAL_BASE_URL}" \
+          EVAL_MODEL="${PP_EVAL_MODEL:-klosraf/qwen3-4b}" \
+          EVAL_API_KEY="${PP_EVAL_API_KEY:-local}" \
+            node evals/run.mjs
+          CURRENT="$(ls evals/results/*.raw.jsonl | sort | tail -n 1)"
+          echo "current=${CURRENT}" >> "$GITHUB_OUTPUT"
+          echo "report=${CURRENT%.raw.jsonl}.md" >> "$GITHUB_OUTPUT"
+
+      - name: Compare against baseline
+        if: always() && steps.gate.outputs.configured == 'true'
+        run: |
+          BASELINE="${{ steps.gate.outputs.baseline }}"
+          CURRENT="${{ steps.gate.outputs.current }}"
+          OUT="eval-gate-compare.md"
+          if [ -z "${CURRENT}" ] || [ ! -f "${CURRENT}" ]; then
+            printf '# Eval gate\n\nTooling error: the harness failed before producing a current run to compare.\n' > "$OUT"
+            cat "$OUT" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [ "${CURRENT}" = "${BASELINE}" ]; then
+            printf '# Eval gate\n\nTooling error: the harness produced no new raw evidence file (current == baseline: `%s`).\n' "${CURRENT}" > "$OUT"
+            cat "$OUT" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [ -z "${BASELINE}" ]; then
+            printf '# Eval gate — no baseline yet\n\nNo committed `*.raw.jsonl` under `evals/results/`, so there is nothing to compare against. This run is uploaded as an artifact; commit its raw evidence file to establish the baseline.\n' > "$OUT"
+            cat "$OUT" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          CODE=0
+          node evals/compare.mjs --baseline "${BASELINE}" --current "${CURRENT}" > "$OUT" || CODE=$?
+          cat "$OUT" >> "$GITHUB_STEP_SUMMARY"
+          exit "$CODE"
+
+      # Reporting only: a comment failure must never flip the gate.
+      - name: Comment on PR
+        if: always() && github.event_name == 'pull_request' && steps.gate.outputs.configured == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -f eval-gate-compare.md ]; then
+            { printf '<!-- promptperfect-eval-gate -->\n'; cat eval-gate-compare.md; } > eval-gate-comment.md
+          else
+            printf '<!-- promptperfect-eval-gate -->\n# Eval gate\n\nNo comparison output was produced; see the step summary.\n' > eval-gate-comment.md
+          fi
+          gh pr comment "${{ github.event.pull_request.number }}" --edit-last --create-if-none --body-file eval-gate-comment.md
+
+      - name: Upload eval artifacts
+        if: always() && steps.gate.outputs.configured == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-gate-${{ github.run_id }}
+          path: |
+            ${{ steps.gate.outputs.current }}
+            ${{ steps.gate.outputs.report }}
+            eval-gate-compare.md
+          if-no-files-found: ignore
