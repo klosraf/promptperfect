@@ -21,7 +21,7 @@
 | PP-11 | Vercel AI Gateway como capa | rabinarayanpatra.com/blogs/vercel-ai-gateway-deep-dive | IA/arq | DESCARTAR como defecto (rompe BYOK/self-host); PUEDE opción documentada |
 | PP-12 | Telemetría OTel del AI SDK (`experimental_telemetry`, sin inputs/outputs) | pydantic.dev/articles/vercel-ai-sdk-logfire-otel | IA/obs | PUEDE — solo con flags, prompts nunca a trazas por defecto |
 | PP-13 | Cifrado envelope para claves BYOK si se persisten | frankcostoya.com/blog/you-probably-dont-need-vault | seg/datos | DEBE si se persiste alguna clave; preferible no persistir ninguna |
-| PP-14 | Defensa en profundidad anti prompt-injection (OWASP LLM01: delimitar, validar salida, mínimo privilegio) | docs.modulos.ai/frameworks/owasp-top-10-llm | IA/seg | DEBE — el input ES un prompt ajeno: tratar como datos |
+| PP-14 | Defensa en profundidad anti prompt-injection (OWASP LLM01:2026 Prompt Injection: delimitar, validar salida, mínimo privilegio) | docs.modulos.ai/frameworks/owasp-top-10-llm | IA/seg | DEBE — el input ES un prompt ajeno: tratar como datos |
 | PP-15 | Next 16: Turbopack defecto, Cache Components opt-in, `proxy.ts` sustituye middleware | preview.nextjs.org/docs/app/guides/upgrading/version-16 | arq | DEBE con cautela — el repo ya usa proxy.ts (verificado); no activar Cache Components a ciegas con sesiones |
 | PP-16 | RSC por defecto, `use client` solo en hojas | infrivasolutions.com/blog/nextjs-react-server-components-rsc | arq/UX | DEBE — medir con perf:budget propio |
 | PP-17 | Suspense + fetch paralelo en Server Components | coderix.dev/insights/nextjs-app-router-best-practices | arq | DEBE — estados loading/empty/error por frontera |
