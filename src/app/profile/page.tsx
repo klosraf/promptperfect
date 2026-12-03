@@ -182,7 +182,8 @@ export default function ProfilePage() {
         <p className="text-center text-foreground-dim">
           Supabase is not configured. Add{' '}
           <code className="text-accent-text">NEXT_PUBLIC_SUPABASE_URL</code> and{' '}
-          <code className="text-accent-text">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>.
+          <code className="text-accent-text">NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code>{' '}
+          (or the legacy <code className="text-accent-text">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>).
         </p>
       </div>
     );

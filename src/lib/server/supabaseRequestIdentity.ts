@@ -2,12 +2,18 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   getSupabaseAdminClient,
   getSupabaseUrl,
-  normalizeEnvValue,
 } from '@/lib/server/supabase';
 import { createRouteHandlerClient } from '@/lib/server/supabase';
+import { getSupabasePublishableKey } from '@/lib/env';
 
+/**
+ * The client-visible Supabase key for server-side anon clients. F7: the
+ * publishable key wins when set, the legacy anon key is the fallback —
+ * same precedence as every other call site via the shared resolver in
+ * `@/lib/env`. (Name kept for caller stability.)
+ */
 export function getAnonKey(): string | null {
-  const k = normalizeEnvValue(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+  const k = getSupabasePublishableKey();
   return k || null;
 }
 

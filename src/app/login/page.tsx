@@ -18,6 +18,7 @@ import {
 } from '@/components/auth/auth-styles';
 import { mapOAuthCallbackError } from '@/lib/auth/mapOAuthCallbackError';
 import { claimGuestHistoryAfterAuth } from '@/lib/client/claimGuestHistory';
+import { getSupabasePublishableKey } from '@/lib/env';
 import { writeEnginePrefs } from '@/lib/client/enginePrefsStorage';
 
 const subscribeToNothing = () => () => {};
@@ -35,7 +36,8 @@ export default function LoginPage() {
   const router = useRouter();
   const supabase = useMemo(() => {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    // F7: publishable key wins when set; legacy anon key is the fallback.
+    const key = getSupabasePublishableKey();
     if (!url || !key) return null;
     return createBrowserClient(url, key);
   }, []);

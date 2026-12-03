@@ -1,6 +1,9 @@
 import { createBrowserClient } from '@supabase/ssr';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { normalizeEnvValue, normalizeSupabaseUrl } from '@/lib/env';
+import {
+  getSupabasePublishableKey,
+  normalizeSupabaseUrl,
+} from '@/lib/env';
 
 /**
  * Browser-only Supabase singleton (shares auth storage with login).
@@ -19,13 +22,15 @@ export function getSupabaseUrl(): string | null {
 
 export function getSupabaseClient(): SupabaseClient | null {
   const url = getSupabaseUrl();
-  const anonKey = normalizeEnvValue(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+  // F7: publishable key wins when set; legacy anon key is the fallback.
+  const anonKey = getSupabasePublishableKey();
 
   if (!url || !anonKey) {
     if (typeof window !== 'undefined' && process.env.NODE_ENV !== 'production') {
       console.warn(
         '[PromptPerfect] Supabase is not configured. ' +
-          'Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY ' +
+          'Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ' +
+          '(or the legacy NEXT_PUBLIC_SUPABASE_ANON_KEY) ' +
           'in your environment variables. History and Share features will be disabled.',
       );
     }

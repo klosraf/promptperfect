@@ -6,8 +6,8 @@ import {
 import { validateEmail } from '@/lib/auth/validation';
 import {
   getSupabaseAdminClient,
+  getSupabasePublishableKey,
   getSupabaseUrl,
-  normalizeEnvValue,
 } from '@/lib/server/supabase';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
@@ -55,7 +55,8 @@ export async function POST(request: Request) {
   }
 
   const url = getSupabaseUrl();
-  const anonKey = normalizeEnvValue(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+  // F7: publishable key wins when set; legacy anon key is the fallback.
+  const anonKey = getSupabasePublishableKey();
   if (!url || !anonKey) {
     return NextResponse.json({ error: 'Server not configured' }, { status: 503 });
   }

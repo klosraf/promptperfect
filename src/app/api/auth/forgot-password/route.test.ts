@@ -5,6 +5,7 @@ const {
   mockCheckRateLimit,
   mockGetSupabaseUrl,
   mockNormalizeEnvValue,
+  mockGetPublishableKey,
   mockGetAdminClient,
   mockGenerateLink,
   mockResetEmail,
@@ -13,6 +14,7 @@ const {
   mockCheckRateLimit: vi.fn(),
   mockGetSupabaseUrl: vi.fn(),
   mockNormalizeEnvValue: vi.fn(),
+  mockGetPublishableKey: vi.fn(),
   mockGetAdminClient: vi.fn(),
   mockGenerateLink: vi.fn(),
   mockResetEmail: vi.fn(),
@@ -31,6 +33,10 @@ vi.mock('@/lib/auth/rateLimit', async (importOriginal) => {
 vi.mock('@/lib/server/supabase', () => ({
   getSupabaseUrl: (...args: unknown[]) => mockGetSupabaseUrl(...args),
   normalizeEnvValue: (...args: unknown[]) => mockNormalizeEnvValue(...args),
+  // F7: the route now resolves the anon key through the publishable-first
+  // getter re-exported by this module; the mock models that boundary.
+  getSupabasePublishableKey: (...args: unknown[]) =>
+    mockGetPublishableKey(...args),
   getSupabaseAdminClient: (...args: unknown[]) =>
     mockGetAdminClient(...args),
 }));
@@ -66,6 +72,7 @@ describe('/api/auth/forgot-password POST', () => {
     mockCheckRateLimit.mockReturnValue(true);
     mockGetSupabaseUrl.mockReturnValue('https://test.supabase.co');
     mockNormalizeEnvValue.mockReturnValue('anon-key');
+    mockGetPublishableKey.mockReturnValue('anon-key');
     mockGetAdminClient.mockReturnValue({
       auth: { admin: { generateLink: mockGenerateLink } },
     });

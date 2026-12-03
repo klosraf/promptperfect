@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { isUnlimitedMode, normalizeSupabaseUrl } from '@/lib/localMode';
+import { getSupabasePublishableKey } from '@/lib/env';
 
 /** Page routes that require a Supabase session (userId from cookie JWT only). */
 const PROTECTED = ['/library', '/profile', '/control-room'];
@@ -58,7 +59,8 @@ export async function proxy(req: NextRequest) {
   // /profile, /control-room) into a 500 in no-env production builds —
   // first seen on this branch's first remote CI run (2026-11-22).
   const supabaseUrl = normalizeSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
-  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  // F7: publishable key wins when set; legacy anon key is the fallback.
+  const supabaseKey = getSupabasePublishableKey();
   let user = null;
   if (supabaseUrl && supabaseKey) {
     const supabase = createServerClient(supabaseUrl, supabaseKey, {

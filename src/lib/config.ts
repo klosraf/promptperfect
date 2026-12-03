@@ -67,8 +67,13 @@ export function getConfig(): AppConfig {
   const url =
     normalizeSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL) ??
     normalizeSupabaseUrl(process.env.SUPABASE_URL);
-  const anonKey = nonempty(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+  // F7: new key names win (publishable / secret); legacy names are the
+  // fallback until the production window completes the swap.
+  const anonKey =
+    nonempty(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) ??
+    nonempty(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
   const serviceRoleKey =
+    nonempty(process.env.SUPABASE_SECRET_KEY) ??
     nonempty(process.env.SUPABASE_SERVICE_ROLE_KEY) ??
     nonempty(process.env.SUPABASE_SERVICE_KEY);
 
@@ -127,12 +132,12 @@ export function configIssues(): string[] {
   const issues: string[] = [];
   if (!c.supabase) {
     issues.push(
-      'Supabase is not configured (NEXT_PUBLIC_SUPABASE_URL + NEXT_PUBLIC_SUPABASE_ANON_KEY). ' +
+      'Supabase is not configured (NEXT_PUBLIC_SUPABASE_URL + NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY or legacy NEXT_PUBLIC_SUPABASE_ANON_KEY). ' +
         'Auth, cloud history, library sync, and share links are disabled; local fallbacks apply.',
     );
   } else if (!c.supabase.serviceRoleKey) {
     issues.push(
-      'SUPABASE_SERVICE_ROLE_KEY is missing: server-side writes (migrations, admin ops) are disabled.',
+      'SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY) is missing: server-side writes (migrations, admin ops) are disabled.',
     );
   }
   if (!c.aiKeys.gemini && !c.aiKeys.openai && !c.aiKeys.anthropic) {

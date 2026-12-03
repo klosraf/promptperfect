@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { getSupabaseAdminClient } from '@/lib/server/supabase'
 import { parseLoginBody } from '@/lib/apiSchemas'
+import { getSupabasePublishableKey } from '@/lib/env'
 
 export async function POST(request: Request) {
   if (!checkRateLimit(rateLimitKey('auth/login', request))) {
@@ -25,7 +26,8 @@ export async function POST(request: Request) {
     const { email, rawEmail, password } = parsed.value
 
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
-    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()
+    // F7: publishable key wins when set; legacy anon key is the fallback.
+    const anonKey = getSupabasePublishableKey()
     if (!url || !anonKey) {
       return NextResponse.json(
         { error: 'Database not configured' },

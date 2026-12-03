@@ -18,12 +18,14 @@ import {
 } from '@/components/auth/auth-styles';
 import { writeEnginePrefs } from '@/lib/client/enginePrefsStorage';
 import { claimGuestHistoryAfterAuth } from '@/lib/client/claimGuestHistory';
+import { getSupabasePublishableKey } from '@/lib/env';
 
 export default function SignUpPage() {
   const router = useRouter();
   const supabase = useMemo(() => {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    // F7: publishable key wins when set; legacy anon key is the fallback.
+    const key = getSupabasePublishableKey();
     if (!url || !key) return null;
     return createBrowserClient(url, key);
   }, []);

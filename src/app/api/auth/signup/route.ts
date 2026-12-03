@@ -8,10 +8,15 @@ import {
 } from '@/lib/server/supabase'
 import { getSiteOriginForAuth } from '@/lib/auth/oauthRedirect'
 import { logWarn } from '@/lib/logger'
+import { getSupabasePublishableKey } from '@/lib/env'
 
 function getServiceSupabase() {
   const url = getSupabaseUrl()
+  // F7: the new SUPABASE_SECRET_KEY wins; the legacy aliases keep their
+  // historical order at this call site (SUPABASE_SERVICE_KEY first), so
+  // a legacy-only environment behaves exactly as before.
   const key =
+    normalizeEnvValue(process.env.SUPABASE_SECRET_KEY) ||
     normalizeEnvValue(process.env.SUPABASE_SERVICE_KEY) ||
     normalizeEnvValue(process.env.SUPABASE_SERVICE_ROLE_KEY)
   if (!url || !key) return null
@@ -57,7 +62,8 @@ export async function POST(request: Request) {
   // getSupabaseUrl() is null for missing *and* placeholder URLs, so local
   // dev without a backend fails fast here instead of hanging on a dead domain.
   const url = getSupabaseUrl()
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()
+  // F7: publishable key wins when set; legacy anon key is the fallback.
+  const anonKey = getSupabasePublishableKey()
 
   if (!supabase || !url || !anonKey) {
     return NextResponse.json({ error: 'Database not configured' }, { status: 503 })

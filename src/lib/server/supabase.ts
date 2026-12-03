@@ -1,7 +1,12 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
-import { normalizeEnvValue, normalizeSupabaseUrl } from '@/lib/env';
+import {
+  getSupabasePublishableKey,
+  getSupabaseSecretKey,
+  normalizeEnvValue,
+  normalizeSupabaseUrl,
+} from '@/lib/env';
 
 /**
  * Server-side Supabase factory — single home for every server credential.
@@ -11,12 +16,16 @@ import { normalizeEnvValue, normalizeSupabaseUrl } from '@/lib/env';
 
 // Re-exported for server callers that trim raw env values themselves.
 export { normalizeEnvValue };
+// F7: re-exported so server callers resolve the client-visible key
+// through this module's boundary (publishable first, legacy fallback).
+export { getSupabasePublishableKey };
 
 export async function createRouteHandlerClient() {
   const cookieStore = await cookies();
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    // F7: publishable key wins when set; legacy anon key is the fallback.
+    getSupabasePublishableKey(),
     {
       cookies: {
         getAll: () => cookieStore.getAll(),
@@ -41,7 +50,11 @@ export function getServiceClient(): SupabaseClient | null {
   const url = getSupabaseUrl();
   if (!url) return null;
 
+  // F7: the new SUPABASE_SECRET_KEY wins; the legacy aliases keep their
+  // historical order at this call site (SUPABASE_SERVICE_KEY first), so
+  // a legacy-only environment behaves exactly as before.
   const serviceKey =
+    normalizeEnvValue(process.env.SUPABASE_SECRET_KEY) ||
     normalizeEnvValue(process.env.SUPABASE_SERVICE_KEY) ||
     normalizeEnvValue(process.env.SUPABASE_SERVICE_ROLE_KEY);
   if (serviceKey) return createClient(url, serviceKey);
@@ -60,9 +73,9 @@ let adminCache: { key: string; client: SupabaseClient } | null = null;
 
 export function getSupabaseAdminClient(): SupabaseClient | null {
   const url = getSupabaseUrl();
-  const serviceRoleKey =
-    normalizeEnvValue(process.env.SUPABASE_SERVICE_ROLE_KEY) ||
-    normalizeEnvValue(process.env.SUPABASE_SERVICE_KEY);
+  // F7: SUPABASE_SECRET_KEY wins via the shared resolver; its legacy
+  // fallback order matches this getter's historical chain.
+  const serviceRoleKey = getSupabaseSecretKey();
   if (!url || !serviceRoleKey) return null;
 
   if (adminCache?.key === serviceRoleKey) return adminCache.client;

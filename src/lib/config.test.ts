@@ -5,8 +5,10 @@ const KEYS = [
   "NEXT_PUBLIC_SUPABASE_URL",
   "SUPABASE_URL",
   "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+  "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
   "SUPABASE_SERVICE_ROLE_KEY",
   "SUPABASE_SERVICE_KEY",
+  "SUPABASE_SECRET_KEY",
   "GOOGLE_GENERATIVE_AI_API_KEY",
   "PROMPTPERFECT_OPENAI_API_KEY",
   "OPENAI_API_KEY",
@@ -51,6 +53,26 @@ describe("getConfig", () => {
       "https://a.test",
       "http://localhost:3000",
     ]);
+  });
+
+  it("prefers the F7 publishable/secret key names over the legacy ones", () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://abc.supabase.co";
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-legacy";
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "publishable-new";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "role-legacy";
+    process.env.SUPABASE_SECRET_KEY = "secret-new";
+    const c = getConfig();
+    expect(c.supabase?.anonKey).toBe("publishable-new");
+    expect(c.supabase?.serviceRoleKey).toBe("secret-new");
+  });
+
+  it("accepts a configuration using only the F7 key names", () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://abc.supabase.co";
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "publishable-new";
+    process.env.SUPABASE_SECRET_KEY = "secret-new";
+    const c = getConfig();
+    expect(c.supabase?.anonKey).toBe("publishable-new");
+    expect(c.supabase?.serviceRoleKey).toBe("secret-new");
   });
 
   it("treats placeholder Supabase URLs as unconfigured", () => {

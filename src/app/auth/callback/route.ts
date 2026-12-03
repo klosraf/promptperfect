@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { mapOAuthCallbackError } from '@/lib/auth/mapOAuthCallbackError';
+import { getSupabasePublishableKey } from '@/lib/env';
 
 function safeNextPath(next: string | null): string {
   if (!next || !next.startsWith('/') || next.startsWith('//')) return '/app';
@@ -34,7 +35,8 @@ export async function GET(request: Request) {
   }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  // F7: publishable key wins when set; legacy anon key is the fallback.
+  const anonKey = getSupabasePublishableKey();
   if (!url || !anonKey) {
     return NextResponse.redirect(
       `${origin}/login?error=${encodeURIComponent(
