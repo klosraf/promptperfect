@@ -1,11 +1,20 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowRight, ChevronDown, ChevronUp, Search, SearchX, Trash2 } from 'lucide-react';
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  History,
+  Search,
+  SearchX,
+  Trash2,
+} from 'lucide-react';
 import {
   formatTimestamp,
   modeBadgeLabel,
   previewText,
+  summarizeVersionChanges,
   type LibraryModeFilter,
   type SavedPromptRow,
   type SavedPromptVersionRow,
@@ -139,6 +148,7 @@ export function SavedPromptsTab({
             {visibleRows.map((row) => {
               const expanded = expandedId === row.id;
                   const versions = versionsById?.[row.id];
+                  const currentSummary = summarizeVersionChanges(row.explanation);
               return (
                 <li
                   key={row.id}
@@ -282,7 +292,8 @@ export function SavedPromptsTab({
                       )}
                       {versionsById && versions !== 'unavailable' && (
                         <div className="mt-4 border-t border-border pt-3">
-                          <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
+                          <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
+                            <History className="h-3.5 w-3.5" aria-hidden />
                             Versions
                           </p>
                           {!versions ? (
@@ -292,28 +303,94 @@ export function SavedPromptsTab({
                               No earlier versions yet — the first edit will snapshot one.
                             </p>
                           ) : (
-                            <ul className="mt-2 space-y-1.5">
-                              {versions.map((v) => (
-                                <li
-                                  key={v.id}
-                                  className="flex items-center justify-between gap-3 text-[13px] text-foreground-dim"
-                                >
-                                  <span>
-                                    v{v.version} ·{' '}
-                                    {new Date(v.created_at).toLocaleString()}
+                            <ol className="relative mt-3">
+                              {/* Timeline rail */}
+                              <span
+                                className="absolute bottom-1 left-[5px] top-1 w-px bg-border"
+                                aria-hidden
+                              />
+                              {/* Current head: the live state. Restoring a version
+                                  moves this pointer (the restore snapshots the
+                                  live state first, so it stays reversible). */}
+                              <li className="relative pb-4 pl-6">
+                                <span
+                                  className="absolute left-0 top-[3px] h-[11px] w-[11px] rounded-full bg-accent ring-4 ring-accent/15"
+                                  aria-hidden
+                                />
+                                <div className="flex items-center justify-between gap-3">
+                                  <span className="text-[13px] font-semibold text-foreground">
+                                    Current
                                   </span>
-                                  {onRestoreVersion && (
-                                    <button
-                                      type="button"
-                                      onClick={() => onRestoreVersion(row, v)}
-                                      className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11.5px] font-medium text-muted-foreground transition hover:border-accent/60 hover:text-foreground"
-                                    >
-                                      Restore
-                                    </button>
-                                  )}
-                                </li>
-                              ))}
-                            </ul>
+                                  <time
+                                    dateTime={row.created_at}
+                                    className="text-[11px] text-muted-foreground"
+                                    title={new Date(row.created_at).toLocaleString()}
+                                  >
+                                    {formatTimestamp(row.created_at)}
+                                  </time>
+                                </div>
+                                <p className="mt-0.5 text-[12px] text-muted-foreground">
+                                  {modeBadgeLabel(row.mode)} · {row.provider}
+                                </p>
+                                {currentSummary.length > 0 && (
+                                  <ul className="mt-1 space-y-0.5">
+                                    {currentSummary.map((line) => (
+                                      <li
+                                        key={line}
+                                        className="text-[12.5px] text-foreground-dim"
+                                      >
+                                        {line}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </li>
+                              {[...versions]
+                                .sort((a, b) => b.version - a.version)
+                                .map((v) => {
+                                  const summary = summarizeVersionChanges(v.explanation);
+                                  return (
+                                    <li key={v.id} className="relative pb-4 pl-6 last:pb-0">
+                                      <span
+                                        className="absolute left-[2px] top-[5px] h-[7px] w-[7px] rounded-full bg-muted-foreground"
+                                        aria-hidden
+                                      />
+                                      <div className="flex items-center justify-between gap-3 text-[13px] text-foreground-dim">
+                                        <span>
+                                          <span className="font-medium text-foreground">
+                                            v{v.version}
+                                          </span>{' '}
+                                          · {new Date(v.created_at).toLocaleString()}
+                                        </span>
+                                        {onRestoreVersion && (
+                                          <button
+                                            type="button"
+                                            onClick={() => onRestoreVersion(row, v)}
+                                            className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11.5px] font-medium text-muted-foreground transition hover:border-accent/60 hover:text-foreground"
+                                          >
+                                            Restore
+                                          </button>
+                                        )}
+                                      </div>
+                                      <p className="mt-0.5 text-[12px] text-muted-foreground">
+                                        {modeBadgeLabel(v.mode)} · {v.provider}
+                                      </p>
+                                      {summary.length > 0 && (
+                                        <ul className="mt-1 space-y-0.5">
+                                          {summary.map((line) => (
+                                            <li
+                                              key={line}
+                                              className="text-[12.5px] text-foreground-dim"
+                                            >
+                                              {line}
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      )}
+                                    </li>
+                                  );
+                                })}
+                            </ol>
                           )}
                         </div>
                       )}

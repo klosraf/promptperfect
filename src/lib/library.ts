@@ -5,6 +5,8 @@
 
 import { formatDistanceToNow } from 'date-fns';
 import type { LocalLibraryRow } from '@/lib/client/optimizationHistory';
+import { CHANGES_DELIMITER, splitOptimizedOutput } from '@/lib/delimiter';
+import { EDIT_METHOD_LABEL, parseStructuredChanges } from '@/lib/structuredChanges';
 
 export const LIBRARY_PAGE_SIZE = 25;
 const PREVIEW_LEN = 120;
@@ -90,6 +92,42 @@ export function modeBadgeLabel(mode: string): string {
   const m = mode.trim().toLowerCase();
   if (m === 'cot' || m === 'chain-of-thought' || m === 'chain_of_thought') return 'CoT';
   return mode;
+}
+
+const MAX_VERSION_SUMMARY_LINES = 3;
+
+/**
+ * Derive up to 3 short change-summary lines for a stored version snapshot,
+ * for the library version timeline. When the stored explanation carries a
+ * parseable ---CHANGES--- block (full raw output, or an embedded block),
+ * the lines are the structured change descriptions tagged with their edit
+ * method ("Added: …"). Otherwise the first non-empty line of the
+ * explanation is the summary. Empty explanation → no lines.
+ */
+export function summarizeVersionChanges(explanation: string): string[] {
+  if (!explanation || !explanation.trim()) return [];
+  const split = splitOptimizedOutput(explanation);
+  let changesText = split.changes;
+  if (!changesText) {
+    // Stored explanations may embed the changes block without the full
+    // three-region shape splitOptimizedOutput expects; look for it directly.
+    const idx = explanation.indexOf(CHANGES_DELIMITER);
+    if (idx !== -1) {
+      changesText = explanation.slice(idx + CHANGES_DELIMITER.length).trim();
+    }
+  }
+  const parsed = parseStructuredChanges(changesText);
+  if (parsed.length > 0) {
+    return parsed
+      .slice(0, MAX_VERSION_SUMMARY_LINES)
+      .map((c) => `${EDIT_METHOD_LABEL[c.method]}: ${c.text}`);
+  }
+  const source = split.explanation || explanation;
+  const firstLine = source
+    .split('\n')
+    .map((l) => l.trim())
+    .find((l) => l.length > 0);
+  return firstLine ? [firstLine] : [];
 }
 
 /** Map localStorage library rows to the server row shape for unified rendering. */

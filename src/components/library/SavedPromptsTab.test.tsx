@@ -3,7 +3,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { SavedPromptsTab } from './SavedPromptsTab';
-import type { SavedPromptRow } from '@/lib/library';
+import type { SavedPromptRow, SavedPromptVersionRow } from '@/lib/library';
 
 function row(over: Partial<SavedPromptRow> = {}): SavedPromptRow {
   return {
@@ -16,6 +16,22 @@ function row(over: Partial<SavedPromptRow> = {}): SavedPromptRow {
     mode: 'better',
     provider: 'gemini',
     created_at: new Date().toISOString(),
+    ...over,
+  };
+}
+
+function version(over: Partial<SavedPromptVersionRow> = {}): SavedPromptVersionRow {
+  return {
+    id: 'v1',
+    saved_prompt_id: 'r1',
+    version: 1,
+    title: 'My prompt',
+    original_prompt: 'original text here',
+    optimized_prompt: 'optimized text v1',
+    explanation: 'Made the tone formal.',
+    mode: 'specific',
+    provider: 'openai',
+    created_at: '2026-01-01T10:00:00.000Z',
     ...over,
   };
 }
@@ -119,5 +135,72 @@ describe('SavedPromptsTab', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: /load more/i }));
     expect(onLoadMore).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders the version timeline with a current head, summaries, and restore actions', () => {
+    const theRow = row();
+    const v1 = version();
+    const v2 = version({
+      id: 'v2',
+      version: 2,
+      optimized_prompt: 'optimized text v2',
+      explanation: [
+        'Optimized prompt v2',
+        '---EXPLANATION---',
+        'Clearer structure and an explicit deadline.',
+        '---CHANGES---',
+        '- [ADD] «a deadline» Added a delivery deadline',
+      ].join('\n'),
+      mode: 'better',
+      provider: 'gemini',
+      created_at: '2026-01-02T10:00:00.000Z',
+    });
+    const onRestoreVersion = vi.fn();
+    render(
+      <SavedPromptsTab
+        {...BASE}
+        visibleRows={[theRow]}
+        expandedId="r1"
+        versionsById={{ r1: [v1, v2] }}
+        onRestoreVersion={onRestoreVersion}
+      />,
+    );
+
+    // Timeline head is the live state.
+    expect(screen.getByText('Current')).toBeInTheDocument();
+    expect(screen.getByText('Versions')).toBeInTheDocument();
+
+    // Entries render newest-first regardless of the order received.
+    const v2El = screen.getByText('v2');
+    const v1El = screen.getByText('v1');
+    expect(v2El.compareDocumentPosition(v1El) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // Per-version metadata (mode · provider) and change summaries.
+    expect(screen.getByText('specific · openai')).toBeInTheDocument();
+    expect(screen.getByText('Made the tone formal.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Added: «a deadline» Added a delivery deadline'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(new Date(v2.created_at).toLocaleString(), { exact: false }),
+    ).toBeInTheDocument();
+
+    // Restore fires with the row and the exact version (v1 is the second button).
+    const restoreButtons = screen.getAllByRole('button', { name: 'Restore' });
+    expect(restoreButtons).toHaveLength(2);
+    fireEvent.click(restoreButtons[1]!);
+    expect(onRestoreVersion).toHaveBeenCalledTimes(1);
+    expect(onRestoreVersion).toHaveBeenCalledWith(theRow, v1);
+  });
+
+  it('keeps the versions block fail-soft: loading state and unavailable hidden', () => {
+    const { rerender } = render(
+      <SavedPromptsTab {...BASE} expandedId="r1" versionsById={{}} />,
+    );
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+
+    rerender(<SavedPromptsTab {...BASE} expandedId="r1" versionsById={{ r1: 'unavailable' }} />);
+    expect(screen.queryByText('Versions')).not.toBeInTheDocument();
+    expect(screen.queryByText('Current')).not.toBeInTheDocument();
   });
 });

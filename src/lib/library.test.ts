@@ -6,6 +6,7 @@ import {
   previewText,
   rowMatchesModeFilter,
   rowMatchesSearch,
+  summarizeVersionChanges,
   type SavedPromptRow,
 } from './library';
 
@@ -74,5 +75,40 @@ describe('library helpers', () => {
     ]);
     expect(mapped).toHaveLength(1);
     expect(mapped[0]).toMatchObject({ id: 'l1', user_id: 'local', title: 'T' });
+  });
+
+  it('summarizes version changes from a parseable changes block', () => {
+    const raw = [
+      'Improved prompt text',
+      '---EXPLANATION---',
+      'Tightened the ask and made the output format explicit.',
+      '---CHANGES---',
+      '- [ADD] «a deadline» Added a delivery deadline',
+      '- [REPLACE] «make it good» → «use the rubric» Swapped vague wording',
+      '- [DELETE] Removed the redundant greeting',
+      '- [STRUCTURE] Split the brief into sections',
+    ].join('\n');
+    // Capped at 3 lines, method-tagged, in order.
+    expect(summarizeVersionChanges(raw)).toEqual([
+      'Added: «a deadline» Added a delivery deadline',
+      'Replaced: «make it good» → «use the rubric» Swapped vague wording',
+      'Removed: Removed the redundant greeting',
+    ]);
+  });
+
+  it('summarizes version changes from an embedded changes block', () => {
+    const stored = 'Explanation prose only.\n---CHANGES---\n- [ADD] «examples» Added examples';
+    expect(summarizeVersionChanges(stored)).toEqual(['Added: «examples» Added examples']);
+  });
+
+  it('falls back to the first explanation line when there is no changes block', () => {
+    expect(
+      summarizeVersionChanges('\n  Made the tone formal and added constraints.  \nMore detail here.'),
+    ).toEqual(['Made the tone formal and added constraints.']);
+  });
+
+  it('returns no summary lines for an empty explanation', () => {
+    expect(summarizeVersionChanges('')).toEqual([]);
+    expect(summarizeVersionChanges('   \n  ')).toEqual([]);
   });
 });
