@@ -88,6 +88,94 @@ describe('AppSettingsPanel model rates (F6)', () => {
   });
 });
 
+describe('AppSettingsPanel focus management (F11 / WCAG 2.4.11)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  function sheetElement(): HTMLElement {
+    const heading = screen.getByRole('heading', {
+      name: 'AI Engine Settings',
+    });
+    return heading.parentElement?.parentElement as HTMLElement;
+  }
+
+  it('moves focus into the sheet when it opens', () => {
+    const closed = panelProps({ open: false });
+    const { rerender } = render(
+      <>
+        <button type="button">Open settings</button>
+        <AppSettingsPanel {...closed} />
+      </>,
+    );
+    const opener = screen.getByRole('button', { name: 'Open settings' });
+    opener.focus();
+    expect(document.activeElement).toBe(opener);
+
+    rerender(
+      <>
+        <button type="button">Open settings</button>
+        <AppSettingsPanel {...panelProps({ open: true })} />
+      </>,
+    );
+    const sheet = sheetElement();
+    expect(sheet.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(opener);
+  });
+
+  it('wraps Tab from the last focusable to the first', () => {
+    render(<AppSettingsPanel {...panelProps()} />);
+    const first = screen.getByRole('button', { name: 'Close' });
+    const last = screen.getByRole('button', { name: 'Save' });
+    last.focus();
+    expect(document.activeElement).toBe(last);
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('wraps Shift+Tab from the first focusable to the last', () => {
+    render(<AppSettingsPanel {...panelProps()} />);
+    const first = screen.getByRole('button', { name: 'Close' });
+    const last = screen.getByRole('button', { name: 'Save' });
+    first.focus();
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(last);
+  });
+
+  it('closes on Escape', () => {
+    const props = panelProps();
+    render(<AppSettingsPanel {...props} />);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores focus to the opener when it closes', () => {
+    const { rerender } = render(
+      <>
+        <button type="button">Open settings</button>
+        <AppSettingsPanel {...panelProps({ open: false })} />
+      </>,
+    );
+    const opener = screen.getByRole('button', { name: 'Open settings' });
+    opener.focus();
+    rerender(
+      <>
+        <button type="button">Open settings</button>
+        <AppSettingsPanel {...panelProps({ open: true })} />
+      </>,
+    );
+    expect(document.activeElement).not.toBe(opener);
+    rerender(
+      <>
+        <button type="button">Open settings</button>
+        <AppSettingsPanel {...panelProps({ open: false })} />
+      </>,
+    );
+    expect(document.activeElement).toBe(opener);
+  });
+});
+
 describe('AppSettingsPanel BYOK boundary (ADR-0010)', () => {
   beforeEach(() => {
     localStorage.clear();

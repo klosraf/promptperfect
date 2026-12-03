@@ -117,3 +117,8 @@ Toda cita nueva al OWASP LLM Top 10 lleva sufijo de edición (`LLMnn:YYYY`) y no
 ## 6. Puertas
 
 Segmento documental: la única edición es una línea en un fichero de `docs/`; no se ha tocado ningún fichero de código. Aun así se ejecutaron las puertas completas sobre el árbol con el frente paralelo presente: `npm run typecheck` exit 0, `npm run lint` (`--max-warnings=0`) limpio, y suite Vitest completa **105 ficheros, 684/684 tests en verde**.
+
+
+## Adenda de cierre (F11, 2026-12-03)
+
+**F8-G2 corregido** en el segmento F11: `getProviderCallOptions` (`src/lib/providers.ts`) devuelve ahora el tope explícito `maxOutputTokens: 16000` para los tres proveedores — la opción de nivel SDK se mapea al parámetro nativo de cada uno (`generationConfig.maxOutputTokens` en Google, `max_tokens` en Anthropic, verificado en el SDK instalado) — con tests unitarios por proveedor en `src/lib/providers.test.ts`. El hallazgo original queda como registro histórico; esta adenda no lo reescribe.

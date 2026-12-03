@@ -43,9 +43,20 @@ export interface ProviderConfig {
 }
 
 /**
- * Extra `generateText`/`streamText` options for a provider. OpenAI reasoning
- * models need an explicit effort level plus output headroom (reasoning tokens
- * count toward the limit); other providers use SDK defaults.
+ * Explicit per-request output cap, identical for every provider (F8-G2):
+ * the app's output shape is a rewritten prompt plus explanation and change
+ * list, so the per-request cost bound is declared here instead of resting
+ * on provider defaults for Gemini and Anthropic.
+ */
+const MAX_OUTPUT_TOKENS = 16000;
+
+/**
+ * Extra `generateText`/`streamText` options for a provider. Every provider
+ * gets the same explicit output cap — the SDK-level `maxOutputTokens` maps
+ * onto each provider's native parameter (`generationConfig.maxOutputTokens`
+ * for Google, `max_tokens` for Anthropic, OpenAI's own cap for OpenAI).
+ * OpenAI reasoning models additionally need an explicit effort level plus
+ * the headroom (reasoning tokens count toward the limit).
  */
 export function getProviderCallOptions(provider: Provider): {
   providerOptions?: ProviderOptions;
@@ -54,10 +65,10 @@ export function getProviderCallOptions(provider: Provider): {
   if (provider === "openai") {
     return {
       providerOptions: { openai: { reasoningEffort: OPENAI_REASONING_EFFORT } },
-      maxOutputTokens: 16000,
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
     };
   }
-  return {};
+  return { maxOutputTokens: MAX_OUTPUT_TOKENS };
 }
 
 export function hasServerKey(provider: Provider): boolean {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Provider } from '@/lib/types';
 import {
@@ -99,6 +99,66 @@ export function AppSettingsPanel({
       setRatesError('');
     }
   }
+
+  const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // F11 (WCAG 2.4.11 — the F10 acta's declared FAIL for this sheet): the
+  // panel is a fixed overlay above a backdrop, so focus is managed exactly
+  // like the shared Modal — move focus into the sheet on open, keep Tab
+  // cycling inside while it is open, close on Escape, and restore focus to
+  // the element that opened it on close.
+  useEffect(() => {
+    if (!open) return;
+    const previouslyFocused =
+      typeof document !== 'undefined'
+        ? (document.activeElement as HTMLElement | null)
+        : null;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseRef.current();
+      if (e.key === 'Tab') {
+        // Focus trap (EGM E4 / WCAG 2.4.3): keep Tab cycling inside
+        // the sheet instead of leaking to the page behind the backdrop.
+        const panel = panelRef.current;
+        if (!panel) return;
+        const focusables = panel.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabIndex]:not([tabIndex="-1"])',
+        );
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (!first || !last) {
+          e.preventDefault();
+          return;
+        }
+        const active = document.activeElement as HTMLElement | null;
+        if (e.shiftKey && (active === first || active === panel)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && active === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+
+    // Move focus into the sheet so keyboard/screen-reader users land inside.
+    panelRef.current?.focus({ preventScroll: true });
+
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      previouslyFocused?.focus?.({ preventScroll: true });
+    };
+  }, [open]);
 
   const handleVerifyKey = async () => {
     if (localProvider === 'gemini' || !localKey.trim()) return;
@@ -232,7 +292,9 @@ export function AppSettingsPanel({
         aria-hidden
       />
       <div
-        className="fixed right-0 top-0 z-50 h-full w-[360px] border-l border-border bg-popover shadow-xl transition-transform duration-300 ease-out"
+        ref={panelRef}
+        tabIndex={-1}
+        className="fixed right-0 top-0 z-50 h-full w-[360px] border-l border-border bg-popover shadow-xl outline-none transition-transform duration-300 ease-out"
         style={{ transform: open ? 'translateX(0)' : 'translateX(100%)' }}
       >
         <div className="flex items-center justify-between border-b border-border p-4">

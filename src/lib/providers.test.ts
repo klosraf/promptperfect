@@ -51,13 +51,20 @@ describe('providers', () => {
     expect(() => createProvider('anthropic')).toThrow(/Anthropic API key/);
   });
 
-  it('returns OpenAI reasoning options only for OpenAI', () => {
+  it('returns OpenAI reasoning options only for OpenAI, with the output cap on every provider', () => {
     const openai = getProviderCallOptions('openai');
     expect(openai.maxOutputTokens).toBe(16000);
     expect(openai.providerOptions).toMatchObject({
       openai: { reasoningEffort: expect.any(String) },
     });
-    expect(getProviderCallOptions('gemini')).toEqual({});
+    // F8-G2: Gemini and Anthropic get the same explicit output cap,
+    // without provider-specific options.
+    expect(getProviderCallOptions('gemini')).toEqual({
+      maxOutputTokens: 16000,
+    });
+    expect(getProviderCallOptions('anthropic')).toEqual({
+      maxOutputTokens: 16000,
+    });
   });
 
   it('getModel resolves the legacy Gemini model', () => {

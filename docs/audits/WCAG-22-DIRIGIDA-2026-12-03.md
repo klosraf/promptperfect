@@ -127,3 +127,8 @@ Puertas: typecheck, lint, Vitest dirigido y completo, build,
 presupuesto de bundle y e2e (incluida la spec nueva `wcag22.spec.ts`)
 en verde sobre la build resultante; las cifras concretas quedan
 asentadas en el mensaje de commit y en el informe del segmento.
+
+
+## Adenda de cierre (F11, 2026-12-03)
+
+El **FAIL de 2.4.11** sobre `AppSettingsPanel` (fila 6 de §2.4.11) queda corregido en el segmento F11: el sheet aplica ahora la misma gestión de foco que el `Modal` compartido — foco inicial dentro del panel al abrirse, trap de Tab/Shift+Tab mientras está abierto, cierre con Escape y restauración del foco al elemento que lo abrió al cerrarse — con tests de componente que lo cubren (`AppSettingsPanel.test.tsx`, bloque «focus management»). El veredicto original se conserva como registro histórico; esta adenda no lo reescribe.
