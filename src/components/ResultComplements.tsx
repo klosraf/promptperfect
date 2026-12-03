@@ -5,6 +5,8 @@ import { AlertTriangle, Check, Download, Wand2, X } from 'lucide-react';
 import type { Provider } from '@/lib/types';
 import { analyzeResult } from '@/lib/resultInsights';
 import { buildRemediationBlock } from '@/lib/remediation';
+import { formatUsdEstimate } from '@/lib/modelRates';
+import { useRateOverrides } from '@/lib/client/useRateOverrides';
 
 interface ResultComplementsProps {
   original: string;
@@ -52,9 +54,10 @@ export function ResultComplements({
   modelId,
   onRemediate,
 }: ResultComplementsProps) {
+  const rateOverrides = useRateOverrides();
   const insights = useMemo(
-    () => analyzeResult(original, optimized, provider, modelId, mode),
-    [original, optimized, provider, modelId, mode],
+    () => analyzeResult(original, optimized, provider, modelId, mode, rateOverrides),
+    [original, optimized, provider, modelId, mode, rateOverrides],
   );
 
   if (!optimized.trim()) return null;
@@ -88,7 +91,7 @@ export function ResultComplements({
         <span className="rounded bg-white/[0.06] px-2 py-0.5 text-foreground-dim">
           {insights.costUsd === null
             ? 'Cost —'
-            : `Cost ≈ $${insights.costUsd < 0.01 ? insights.costUsd.toFixed(4) : insights.costUsd.toFixed(2)}${insights.costEstimated ? ' (est.)' : ''}`}
+            : `Cost ≈ ${formatUsdEstimate(insights.costUsd)}${insights.costEstimated ? ' (est.)' : ''}`}
         </span>
         <span
           className={`rounded px-2 py-0.5 ${

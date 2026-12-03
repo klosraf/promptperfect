@@ -4,7 +4,10 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
 import { SegmentedToggle } from '@/components/ui/SegmentedToggle';
+import type { Provider } from '@/lib/types';
 import { estimateTokens } from '@/lib/promptAnalysis';
+import { estimateCostForTokens, formatUsdEstimate } from '@/lib/modelRates';
+import { useRateOverrides } from '@/lib/client/useRateOverrides';
 import {
   EDIT_METHOD_LABEL,
   parseStructuredChanges,
@@ -22,6 +25,9 @@ interface ExplanationPanelProps {
   optimized?: string;
   /** Raw ---CHANGES--- region; parsed into method-tagged items. */
   changes?: string;
+  /** Provider/model that produced the run, for the post-run cost estimate (F6). */
+  provider?: Provider;
+  modelId?: string;
 }
 
 function isBulletLine(line: string): boolean {
@@ -38,6 +44,8 @@ export function ExplanationPanel({
   original = '',
   optimized = '',
   changes = '',
+  provider,
+  modelId,
 }: ExplanationPanelProps) {
   const [expanded, setExpanded] = useState(true);
   const [viewMode, setViewMode] = useState<'explanation' | 'diff'>('explanation');
@@ -69,6 +77,19 @@ export function ExplanationPanel({
   const tokenDelta =
     original.trim() && optimized.trim()
       ? { from: estimateTokens(original), to: estimateTokens(optimized) }
+      : null;
+  // Post-run cost estimate (F6): heuristic token counts at the model's
+  // effective rate (user override or dated table). Null when unpriced.
+  const rateOverrides = useRateOverrides();
+  const runCost =
+    provider && tokenDelta
+      ? estimateCostForTokens({
+          provider,
+          modelId,
+          inputTokens: tokenDelta.from,
+          outputTokens: tokenDelta.to,
+          overrides: rateOverrides,
+        })
       : null;
 
   if (!trimmed && !hasDiffInputs && structuredChanges.length === 0) return null;
@@ -204,6 +225,12 @@ export function ExplanationPanel({
                 ? Math.round(((tokenDelta.to - tokenDelta.from) / tokenDelta.from) * 100)
                 : 0}
               %)
+              {runCost && (
+                <span title="Estimate only — heuristic token counts at the model's published list rate (Settings → Model rates). Your provider's bill is authoritative.">
+                  {' '}
+                  · Cost ≈ {formatUsdEstimate(runCost.estimatedTotal)} (est.)
+                </span>
+              )}
             </p>
           )}
         </div>

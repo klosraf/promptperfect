@@ -181,6 +181,8 @@ export default function AppPage() {
           onDigest={handleProjectDigest}
           guestUsageVersion={guestUsageVersion}
           isAuthenticated={!!user}
+          inputText={inputText}
+          provider={provider}
         />
 
         {usageGateError && (
@@ -210,6 +212,7 @@ export default function AppPage() {
             explanation={explanation}
             original={inputText}
             optimized={optimizedTextFromFullCompletion(completion)}
+            provider={runMeta?.provider ?? provider}
             changes={
               completion ? splitOptimizedOutput(completion).changes : ''
             }

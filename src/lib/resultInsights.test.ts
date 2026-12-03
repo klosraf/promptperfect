@@ -131,7 +131,17 @@ describe("estimateCostUsd", () => {
   it("prices known models and returns null otherwise", () => {
     expect(estimateCostUsd("gpt-6-astra", 1_000_000, 0)).toBe(10);
     expect(estimateCostUsd("GPT-6-ASTRA", 0, 1_000_000)).toBe(50);
-    expect(estimateCostUsd("gemini-3.5-flash", 1000, 1000)).toBeNull();
+    // (1000 × $1.50 + 1000 × $9.00) / 1M at the dated table rate (F6).
+    expect(estimateCostUsd("gemini-3.5-flash", 1000, 1000)).toBeCloseTo(0.0105, 10);
+    expect(estimateCostUsd("no-such-model", 1000, 1000)).toBeNull();
+  });
+
+  it("lets user rate overrides flow into analyzeResult", () => {
+    const r = analyzeResult("in", GOOD, "gemini", "gemini-3.5-flash", undefined, {
+      "gemini-3.5-flash": { inputPerM: 0, outputPerM: 0 },
+    });
+    expect(r.costUsd).toBe(0);
+    expect(r.costEstimated).toBe(true);
   });
 });
 
@@ -149,8 +159,9 @@ describe("analyzeResult", () => {
   });
 
   it("leaves cost null for unpriced models", () => {
-    const r = analyzeResult("in", GOOD, "gemini", "gemini-3.5-flash");
+    const r = analyzeResult("in", GOOD, "gemini", "gemini-unpriced-prototype");
     expect(r.costUsd).toBeNull();
+    expect(r.costEstimated).toBe(false);
     expect(r.placeholders).toEqual([]);
   });
 });

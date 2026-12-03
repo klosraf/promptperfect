@@ -8,7 +8,20 @@ import {
   loadApiKey,
   API_KEY_STORAGE_KEY,
 } from '@/lib/client/enginePrefsStorage';
-import { DEFAULT_MODEL_IDS, PROVIDER_LABELS } from '@/lib/modelCatalog';
+import {
+  DEFAULT_MODEL_IDS,
+  PROVIDER_LABELS,
+  PROVIDERS,
+} from '@/lib/modelCatalog';
+import {
+  MODEL_RATES_AS_OF,
+  clearRateOverrides,
+  getDefaultRate,
+  getEffectiveRate,
+  loadRateOverrides,
+  saveRateOverrides,
+  type RateOverrides,
+} from '@/lib/modelRates';
 
 // EGM E3: labels, default model ids and the BYOK storage key were
 // duplicated here (with stale values: "Gemini 2.0 Flash",
@@ -16,6 +29,24 @@ import { DEFAULT_MODEL_IDS, PROVIDER_LABELS } from '@/lib/modelCatalog';
 // single catalog and the shared engine-prefs storage module.
 const STORAGE_KEY = API_KEY_STORAGE_KEY;
 const loadStoredKey = loadApiKey;
+
+// F6: rate-editor drafts, keyed by model id. Values are the effective
+// rates (user override when present, else the dated table in modelRates).
+type RateDraft = { input: string; output: string };
+
+function buildRateDrafts(): Record<string, RateDraft> {
+  const overrides = loadRateOverrides();
+  const drafts: Record<string, RateDraft> = {};
+  for (const p of PROVIDERS) {
+    const modelId = DEFAULT_MODEL_IDS[p];
+    const rate = getEffectiveRate(modelId, overrides);
+    drafts[modelId] = {
+      input: rate ? String(rate.inputPerM) : '',
+      output: rate ? String(rate.outputPerM) : '',
+    };
+  }
+  return drafts;
+}
 
 interface AppSettingsPanelProps {
   open: boolean;
@@ -42,6 +73,11 @@ export function AppSettingsPanel({
   const [verifying, setVerifying] = useState(false);
   const [verifyState, setVerifyState] = useState<'idle' | 'valid' | 'invalid'>('idle');
   const [saveError, setSaveError] = useState('');
+  const [rateDrafts, setRateDrafts] = useState<Record<string, RateDraft>>(
+    buildRateDrafts,
+  );
+  const [ratesSaved, setRatesSaved] = useState(false);
+  const [ratesError, setRatesError] = useState('');
 
   // EGM E4: the panel mirrors the parent's provider/key whenever the
   // dialog opens or the parent changes them — state that tracks props,
@@ -58,6 +94,9 @@ export function AppSettingsPanel({
       setLocalKey(apiKey || loadStoredKey(provider));
       setVerifyState('idle');
       setSaveError('');
+      setRateDrafts(buildRateDrafts());
+      setRatesSaved(false);
+      setRatesError('');
     }
   }
 
@@ -83,6 +122,45 @@ export function AppSettingsPanel({
     } finally {
       setVerifying(false);
     }
+  };
+
+  // F6: persist only the rates that differ from the built-in table, so a
+  // future table update still reaches models the user never customized.
+  const handleSaveRates = () => {
+    const overrides: RateOverrides = {};
+    for (const p of PROVIDERS) {
+      const modelId = DEFAULT_MODEL_IDS[p];
+      const draft = rateDrafts[modelId];
+      if (!draft) continue;
+      const input = Number(draft.input);
+      const output = Number(draft.output);
+      if (
+        draft.input.trim() === '' ||
+        draft.output.trim() === '' ||
+        !Number.isFinite(input) ||
+        !Number.isFinite(output) ||
+        input < 0 ||
+        output < 0
+      ) {
+        setRatesError('Rates must be numbers of 0 or more.');
+        setRatesSaved(false);
+        return;
+      }
+      const def = getDefaultRate(modelId);
+      if (!def || def.inputPerM !== input || def.outputPerM !== output) {
+        overrides[modelId] = { inputPerM: input, outputPerM: output };
+      }
+    }
+    saveRateOverrides(overrides);
+    setRatesError('');
+    setRatesSaved(true);
+  };
+
+  const handleResetRates = () => {
+    clearRateOverrides();
+    setRateDrafts(buildRateDrafts());
+    setRatesError('');
+    setRatesSaved(false);
   };
 
   const handleSave = async () => {
@@ -235,6 +313,93 @@ export function AppSettingsPanel({
               )}
             </div>
           )}
+          <div className="border-t border-border pt-4">
+            <span className="text-sm font-medium text-foreground-dim">
+              Model rates (estimates)
+            </span>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Published list prices as of {MODEL_RATES_AS_OF} (USD per 1M
+              tokens). Estimates only — your provider bill is
+              authoritative. Overrides are stored only in this browser.
+            </p>
+            <div className="mt-3 space-y-3">
+              {PROVIDERS.map((p) => {
+                const modelId = DEFAULT_MODEL_IDS[p];
+                const draft = rateDrafts[modelId] ?? { input: '', output: '' };
+                return (
+                  <div key={modelId}>
+                    <span className="text-xs font-medium text-foreground-dim">
+                      {PROVIDER_LABELS[p]} · {modelId}
+                    </span>
+                    <div className="mt-1 grid grid-cols-2 gap-2">
+                      <label className="block">
+                        <span className="text-[11px] text-muted-foreground">
+                          Input $/1M
+                        </span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={draft.input}
+                          onChange={(e) => {
+                            setRateDrafts((d) => ({
+                              ...d,
+                              [modelId]: { ...draft, input: e.target.value },
+                            }));
+                            setRatesSaved(false);
+                          }}
+                          aria-label={`${PROVIDER_LABELS[p]} input rate`}
+                          className="w-full rounded-lg border border-input bg-muted px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-[11px] text-muted-foreground">
+                          Output $/1M
+                        </span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={draft.output}
+                          onChange={(e) => {
+                            setRateDrafts((d) => ({
+                              ...d,
+                              [modelId]: { ...draft, output: e.target.value },
+                            }));
+                            setRatesSaved(false);
+                          }}
+                          aria-label={`${PROVIDER_LABELS[p]} output rate`}
+                          className="w-full rounded-lg border border-input bg-muted px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            {ratesError && (
+              <p className="mt-2 text-xs text-red-400">{ratesError}</p>
+            )}
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                onClick={handleSaveRates}
+                className="rounded-lg border border-input px-3 py-1.5 text-xs text-foreground-dim hover:bg-muted"
+              >
+                Save rates
+              </button>
+              <button
+                type="button"
+                onClick={handleResetRates}
+                className="rounded-lg border border-input px-3 py-1.5 text-xs text-foreground-dim hover:bg-muted"
+              >
+                Reset to defaults
+              </button>
+            </div>
+            {ratesSaved && (
+              <p className="mt-1 text-xs text-green-500">Rates saved.</p>
+            )}
+          </div>
           {saveError && (
             <p className="rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm text-red-300">
               {saveError}

@@ -54,6 +54,40 @@ describe('AppSettingsPanel prop synchronization (EGM E4)', () => {
   });
 });
 
+describe('AppSettingsPanel model rates (F6)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('shows table rates, saves an override, and resets to defaults', () => {
+    render(<AppSettingsPanel {...panelProps()} />);
+    const geminiInput = screen.getByLabelText('Gemini 3.5 Flash input rate');
+    expect(geminiInput).toHaveValue(1.5);
+    expect(screen.getByLabelText('OpenAI GPT-6 Astra output rate')).toHaveValue(50);
+
+    fireEvent.change(geminiInput, { target: { value: '2.25' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save rates' }));
+    expect(JSON.parse(localStorage.getItem('pp-model-rates') ?? '{}')).toEqual({
+      'gemini-3.5-flash': { inputPerM: 2.25, outputPerM: 9 },
+    });
+    expect(screen.getByText('Rates saved.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }));
+    expect(localStorage.getItem('pp-model-rates')).toBeNull();
+    expect(screen.getByLabelText('Gemini 3.5 Flash input rate')).toHaveValue(1.5);
+  });
+
+  it('rejects a negative rate without writing overrides', () => {
+    render(<AppSettingsPanel {...panelProps()} />);
+    fireEvent.change(screen.getByLabelText('Gemini 3.5 Flash input rate'), {
+      target: { value: '-1' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save rates' }));
+    expect(screen.getByText('Rates must be numbers of 0 or more.')).toBeInTheDocument();
+    expect(localStorage.getItem('pp-model-rates')).toBeNull();
+  });
+});
+
 describe('AppSettingsPanel BYOK boundary (ADR-0010)', () => {
   beforeEach(() => {
     localStorage.clear();

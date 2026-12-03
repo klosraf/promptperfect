@@ -44,6 +44,32 @@ describe('OptimizeControls', () => {
     expect(onOptimize).toHaveBeenCalledTimes(1);
   });
 
+  it('shows a pre-run cost estimate that tracks the input text (F6)', () => {
+    const base = {
+      selectedMode: 'better' as const,
+      onModeChange: () => {},
+      disabled: false,
+      canOptimize: true,
+      isLoading: false,
+      onOptimize: () => {},
+      onDigest: () => {},
+      guestUsageVersion: 0,
+      isAuthenticated: true,
+      provider: 'openai' as const,
+    };
+    // 400 chars → ~100 input tokens; output assumed 1.5× → 150 tokens.
+    // (100 × $10 + 150 × $50) / 1M = $0.0085 at the gpt-6-astra table rate.
+    const { rerender } = render(
+      <OptimizeControls {...base} inputText={'x'.repeat(400)} />,
+    );
+    expect(
+      screen.getByText('Est. ~$0.0085 · ~100 tokens in'),
+    ).toBeInTheDocument();
+
+    rerender(<OptimizeControls {...base} inputText="" />);
+    expect(screen.queryByText(/tokens in/)).not.toBeInTheDocument();
+  });
+
   it('shows Optimizing… while loading and forwards mode changes', () => {
     const onModeChange = vi.fn();
     render(

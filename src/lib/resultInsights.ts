@@ -7,6 +7,12 @@
 
 import type { Provider } from '@/lib/types';
 import { scorePrompt } from '@/lib/promptScore';
+import { DEFAULT_MODEL_IDS } from '@/lib/modelCatalog';
+import {
+  estimateCostForTokens,
+  getDefaultRate,
+  type RateOverrides,
+} from '@/lib/modelRates';
 
 export interface QualityCheck {
   id: string;
@@ -132,15 +138,11 @@ export function qualityChecks(optimized: string, mode?: string): QualityCheck[] 
 }
 
 /**
- * Per-1M-token USD pricing. Only models with a known figure are listed;
- * everything else yields `null` (UI shows "—" instead of guessing).
- * gpt-6-astra figures are third-party estimates (Sep 2026).
+ * Pricing lives in `@/lib/modelRates` (F6): one dated table of published
+ * list prices plus user overrides, shared by the pre-run estimate and
+ * every post-run surface. These wrappers keep this module's historical
+ * API on top of it.
  */
-const PRICING_PER_1M: Partial<
-  Record<string, { input: number; output: number; estimated?: boolean }>
-> = {
-  'gpt-6-astra': { input: 10, output: 50, estimated: true },
-};
 
 /** Estimated USD cost for a run, or null when pricing is unknown. */
 export function estimateCostUsd(
@@ -148,13 +150,14 @@ export function estimateCostUsd(
   inputTokens: number,
   outputTokens: number,
 ): number | null {
-  const p = PRICING_PER_1M[modelId.trim().toLowerCase()];
-  if (!p) return null;
-  return (inputTokens * p.input + outputTokens * p.output) / 1_000_000;
+  const est = estimateCostForTokens({ modelId, inputTokens, outputTokens });
+  return est ? est.estimatedTotal : null;
 }
 
 export function isEstimatedPricing(modelId: string): boolean {
-  return PRICING_PER_1M[modelId.trim().toLowerCase()]?.estimated === true;
+  // Every table rate is a published list price applied to heuristic token
+  // counts, so a priced model always yields an estimate, never a bill.
+  return getDefaultRate(modelId) !== null;
 }
 
 export interface ResultInsights {
@@ -175,11 +178,18 @@ export function analyzeResult(
   provider: Provider,
   modelId?: string,
   mode?: string,
+  rateOverrides?: RateOverrides,
 ): ResultInsights {
   const checks = qualityChecks(optimized, mode);
   const inputTokens = estimateTokens(input);
   const outputTokens = estimateTokens(optimized);
-  const key = (modelId ?? '').trim() || defaultModelFor(provider);
+  const key = (modelId ?? '').trim() || DEFAULT_MODEL_IDS[provider];
+  const est = estimateCostForTokens({
+    modelId: key,
+    inputTokens,
+    outputTokens,
+    overrides: rateOverrides,
+  });
   return {
     score: scorePrompt(optimized),
     grade: gradeForScore(scorePrompt(optimized)),
@@ -188,18 +198,7 @@ export function analyzeResult(
     placeholders: findPlaceholders(optimized),
     inputTokens,
     outputTokens,
-    costUsd: estimateCostUsd(key, inputTokens, outputTokens),
-    costEstimated: isEstimatedPricing(key),
+    costUsd: est ? est.estimatedTotal : null,
+    costEstimated: est !== null,
   };
-}
-
-function defaultModelFor(provider: Provider): string {
-  switch (provider) {
-    case 'openai':
-      return 'gpt-6-astra';
-    case 'anthropic':
-      return 'claude-3-5-haiku-latest';
-    default:
-      return 'gemini-3.5-flash';
-  }
 }
