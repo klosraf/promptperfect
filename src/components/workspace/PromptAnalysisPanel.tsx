@@ -48,7 +48,7 @@ export function PromptAnalysisPanel({
       <button
         type="button"
         onClick={() => setExpanded((e) => !e)}
-        className="flex w-full items-center justify-between text-left"
+        className="flex min-h-6 w-full items-center justify-between text-left"
         aria-expanded={expanded}
       >
         <span className="flex items-center gap-2 text-[13px] font-medium uppercase tracking-[0.06em] text-muted-foreground">

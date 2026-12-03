@@ -170,7 +170,7 @@ export function SavePromptButton({
             type="button"
             onClick={() => void handleSave()}
             disabled={saving || !title.trim()}
-            className="text-sm text-accent-text hover:underline disabled:opacity-50"
+            className="inline-flex min-h-6 items-center text-sm text-accent-text hover:underline disabled:opacity-50"
           >
             {saving ? 'Saving…' : 'Save'}
           </button>
@@ -181,7 +181,7 @@ export function SavePromptButton({
               setTitle('');
               setError(null);
             }}
-            className="text-sm text-muted-foreground hover:underline"
+            className="inline-flex min-h-6 items-center text-sm text-muted-foreground hover:underline"
           >
             Cancel
           </button>
@@ -200,7 +200,7 @@ export function SavePromptButton({
       <button
         type="button"
         onClick={() => setShowTitleInput(true)}
-        className="flex items-center gap-2 text-sm text-foreground-dim transition hover:text-accent-text"
+        className="flex min-h-6 items-center gap-2 text-sm text-foreground-dim transition hover:text-accent-text"
       >
         <Bookmark size={16} strokeWidth={1} aria-hidden />
         Save to Library

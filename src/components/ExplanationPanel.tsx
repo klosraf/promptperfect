@@ -107,7 +107,7 @@ export function ExplanationPanel({
         <button
           type="button"
           onClick={() => setExpanded((e) => !e)}
-          className="flex min-w-0 flex-1 items-center justify-between text-left transition hover:bg-muted/50"
+          className="flex min-h-6 min-w-0 flex-1 items-center justify-between text-left transition hover:bg-muted/50"
         >
           <span className="text-[13px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
             What changed and why
@@ -175,7 +175,7 @@ export function ExplanationPanel({
                           type="button"
                           onClick={() => toggleRevert(i)}
                           aria-pressed={isReverted}
-                          className="mt-0.5 shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition hover:border-accent/60 hover:text-foreground"
+                          className="mt-0.5 inline-flex min-h-6 shrink-0 items-center rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition hover:border-accent/60 hover:text-foreground"
                         >
                           {isReverted ? 'Reverted · Undo' : 'Revert'}
                         </button>

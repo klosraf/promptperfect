@@ -214,7 +214,7 @@ export function SavedPromptsTab({
                         <button
                           type="button"
                           onClick={() => onReoptimize(row)}
-                          className="inline-flex items-center gap-1.5 text-sm text-accent-text hover:underline"
+                          className="inline-flex min-h-6 items-center gap-1.5 text-sm text-accent-text hover:underline"
                         >
                           <ArrowRight size={14} aria-hidden />
                           Re-optimize
@@ -222,7 +222,7 @@ export function SavedPromptsTab({
                         <button
                           type="button"
                           onClick={() => onRequestDelete(row.id)}
-                          className="inline-flex items-center gap-1.5 text-sm text-red-400 hover:underline"
+                          className="inline-flex min-h-6 items-center gap-1.5 text-sm text-red-400 hover:underline"
                         >
                           <Trash2 size={14} aria-hidden />
                           Delete
@@ -237,7 +237,7 @@ export function SavedPromptsTab({
                                 optimized: row.optimized_prompt,
                               })
                             }
-                            className="inline-flex items-center gap-1.5 text-sm text-accent-text hover:underline"
+                            className="inline-flex min-h-6 items-center gap-1.5 text-sm text-accent-text hover:underline"
                           >
                             Edit
                           </button>
@@ -283,7 +283,7 @@ export function SavedPromptsTab({
                             <button
                               type="button"
                               onClick={() => setEditState(null)}
-                              className="text-[12.5px] text-muted-foreground hover:underline"
+                              className="inline-flex min-h-6 items-center text-[12.5px] text-muted-foreground hover:underline"
                             >
                               Cancel
                             </button>
@@ -366,7 +366,7 @@ export function SavedPromptsTab({
                                           <button
                                             type="button"
                                             onClick={() => onRestoreVersion(row, v)}
-                                            className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11.5px] font-medium text-muted-foreground transition hover:border-accent/60 hover:text-foreground"
+                                            className="inline-flex min-h-6 shrink-0 items-center justify-center rounded-full border border-border px-2 py-0.5 text-[11.5px] font-medium text-muted-foreground transition hover:border-accent/60 hover:text-foreground"
                                           >
                                             Restore
                                           </button>

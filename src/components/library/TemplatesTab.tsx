@@ -167,7 +167,7 @@ export function TemplatesTab({
                           type="button"
                           onClick={() => void onSaveTemplate(tpl)}
                           disabled={saving}
-                          className="inline-flex items-center gap-1.5 text-sm text-foreground-dim transition hover:text-accent-text disabled:opacity-50"
+                          className="inline-flex min-h-6 items-center gap-1.5 text-sm text-foreground-dim transition hover:text-accent-text disabled:opacity-50"
                         >
                           <BookmarkPlus size={16} aria-hidden />
                           {saving ? 'Saving…' : 'Save to library'}

@@ -124,6 +124,12 @@
 html {
   scroll-behavior: smooth;
   overflow-x: hidden;
+  /* WCAG 2.2 SC 2.4.11 (F10): the one sticky top bar over page-scrolling
+     content is the share page header (~65px). Document-level scroll
+     padding keeps a keyboard-focused element from being scrolled
+     entirely underneath it. In-flow headers (landing, docs) are
+     unaffected in practice; their anchors gain a small extra offset. */
+  scroll-padding-top: 5rem;
 }
 
 body {

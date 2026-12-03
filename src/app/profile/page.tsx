@@ -295,7 +295,7 @@ export default function ProfilePage() {
             <button
               type="button"
               onClick={() => setShowSignOutConfirm(true)}
-              className="text-sm text-muted-foreground transition hover:text-foreground-dim"
+              className="inline-flex min-h-6 items-center text-sm text-muted-foreground transition hover:text-foreground-dim"
             >
               Sign out
             </button>

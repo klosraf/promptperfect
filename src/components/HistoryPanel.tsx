@@ -76,7 +76,7 @@ export function HistoryPanel({
           <button
             type="button"
             onClick={() => dismissError()}
-            className="mt-0.5 text-[10px] text-rose-500/70 underline hover:text-rose-400"
+            className="mt-0.5 inline-flex min-h-6 items-center px-1 text-[10px] text-rose-500/70 underline hover:text-rose-400"
           >
             Dismiss
           </button>

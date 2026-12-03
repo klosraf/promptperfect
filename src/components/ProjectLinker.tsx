@@ -241,7 +241,7 @@ export function ProjectLinker({ onDigest, disabled = false }: ProjectLinkerProps
         type="button"
         onClick={() => setShowLocal((v) => !v)}
         disabled={disabled || analyzing}
-        className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+        className="inline-flex min-h-6 items-center gap-1.5 text-[12px] text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
       >
         <HardDrive className="h-3.5 w-3.5" aria-hidden />
         {showLocal ? 'Hide local-disk scan' : 'Scan a local-disk path'}
