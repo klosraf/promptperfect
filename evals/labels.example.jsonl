@@ -1,0 +1,3 @@
+{"id":"example-en-01","lang":"en","prompt":"SYNTHETIC EXAMPLE — write a one-line product description for a stainless-steel kettle","output":"A brushed stainless-steel kettle that boils a litre in three minutes and shuts itself off.","human":"pass"}
+{"id":"example-en-02","lang":"en","prompt":"SYNTHETIC EXAMPLE — write a one-line product description for a stainless-steel kettle","output":"Kettles are great and everyone loves kettles, buy one today, kettles kettles kettles.","human":"fail"}
+{"id":"example-es-01","lang":"es","prompt":"EJEMPLO SINTÉTICO — escribe una descripción de una línea para una tetera de acero inoxidable","output":"Una tetera de acero inoxidable con apagado automático y capacidad de un litro.","human":"pass"}
